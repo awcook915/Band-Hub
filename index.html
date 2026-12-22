@@ -46,6 +46,7 @@ label input,label textarea,label select{display:block;width:100%}
  <tbody id="rows"></tbody>
 </table></div>
 <p id="empty"></p>
+<button class="main" id="add2">Add instrument</button>
 
 <dialog id="edit"><form method="dialog">
  <label>SMS ID<input name="sms"></label>
@@ -63,6 +64,7 @@ label input,label textarea,label select{display:block;width:100%}
 <dialog id="out"><form method="dialog">
  <label>Student name<input name="student" required></label>
  <label>Date checked out<input type="date" name="date" required></label>
+ <label><input type="checkbox" name="loaner" style="display:inline;width:auto"> Loaner</label>
  <button class="main" value="save">Check out</button>
  <button value="cancel" formnovalidate>Cancel</button>
 </form></dialog>
@@ -87,7 +89,7 @@ function render(){
  $('#rows').replaceChildren(...list.map(i=>{
   const tr=el('tr');
   [i.sms,i.name,[i.make,i.model].filter(Boolean).join(' '),i.serial,i.condition,
-   i.student?`${i.student} (since ${i.date})`:'Available',i.notes].forEach(v=>tr.append(el('td',v)));
+   i.student?`${i.student} (since ${i.date})${i.loaner?', Loaner':''}`:'Available',i.notes].forEach(v=>tr.append(el('td',v)));
   const td=el('td');
   td.append(button(i.student?'Check in':'Check out',()=>i.student?checkIn(i):openOut(i)),' ',button('Edit',()=>openEdit(i)));
   tr.append(td); return tr;
@@ -118,15 +120,15 @@ $('#out').onclose=()=>{
 };
 function checkIn(i){
  if(!confirm(`Check in ${i.name} from ${i.student}?`)) return;
- (i.history||=[]).push({student:i.student,out:i.date,in:today()});
- i.student=i.date=''; save(); render();
+ (i.history||=[]).push({student:i.student,out:i.date,in:today(),loaner:!!i.loaner});
+ i.student=i.date=i.loaner=''; save(); render();
 }
 function download(name,text,type){
  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; a.click();
 }
 $('#exp').onclick=()=>download(`instruments-${today()}.json`,JSON.stringify(items,null,1),'application/json');
 $('#csv').onclick=()=>{
- const keys=['name','sms','make','model','serial','condition','notes','student','date'];
+ const keys=['name','sms','make','model','serial','condition','notes','student','date','loaner'];
  const cell=v=>{v=String(v||''); if(/^[=+\-@]/.test(v)) v="'"+v; return `"${v.replace(/"/g,'""')}"`;};
  download(`instruments-${today()}.csv`,[keys.join(','),...items.map(i=>keys.map(k=>cell(i[k])).join(','))].join('\n'),'text/csv');
 };
@@ -157,7 +159,7 @@ for(const key of ['name','make','model','condition']){
  menu.onmousedown=e=>e.preventDefault();
  $('#edit').addEventListener('close',()=>menu.hidden=true);
 }
-$('#add').onclick=()=>openEdit(null);
+$('#add').onclick=$('#add2').onclick=()=>openEdit(null);
 $('#q').oninput=$('#f').onchange=render;
 render();
 if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js');
