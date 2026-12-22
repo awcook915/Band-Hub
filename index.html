@@ -25,6 +25,9 @@ dialog{border:2px solid #161616;width:min(460px,95vw)}
 label{display:block;margin-bottom:8px}
 label input,label textarea,label select{display:block;width:100%}
 #f{appearance:none;-webkit-appearance:none;padding-right:34px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23161616' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center}
+.menu{margin:-8px 0 8px;border:1px solid #555;border-top:0;max-height:180px;overflow-y:auto}
+.menu button{display:block;width:100%;text-align:left;border:0;padding:6px 10px}
+.menu button:hover,.menu button:focus{background:#1d3557;color:#fff}
 </style>
 </head>
 <body>
@@ -46,11 +49,11 @@ label input,label textarea,label select{display:block;width:100%}
 
 <dialog id="edit"><form method="dialog">
  <label>SMS ID<input name="sms"></label>
- <label>Instrument name<input name="name" required list="names" autocomplete="off"><datalist id="names"></datalist></label>
- <label>Make<input name="make" list="makes" autocomplete="off"><datalist id="makes"></datalist></label>
- <label>Model<input name="model" list="models" autocomplete="off"><datalist id="models"></datalist></label>
+ <label>Instrument<input name="name" required autocomplete="off"></label>
+ <label>Make<input name="make" autocomplete="off"></label>
+ <label>Model<input name="model" autocomplete="off"></label>
  <label>Serial number<input name="serial"></label>
- <label>Condition<select name="condition"><option></option><option>Excellent</option><option>Good</option><option>Fair</option><option>Poor</option><option>Needs repair</option><option>Unknown</option></select></label>
+ <label>Condition<input name="condition" readonly placeholder="Choose one"></label>
  <label>Notes<textarea name="notes" rows="3"></textarea></label>
  <button class="main" value="save">Save instrument</button>
  <button value="cancel" formnovalidate>Cancel</button>
@@ -93,7 +96,6 @@ function render(){
 }
 function openEdit(i){
  current=i; const d=$('#edit'), form=d.querySelector('form'); form.reset();
- for(const k of ['name','make','model']) $('#'+k+'s').replaceChildren(...[...new Set(items.map(x=>x[k]).filter(Boolean))].sort().map(v=>new Option(v,v)));
  if(i) for(const e of form.elements) if(e.name) e.value=i[e.name]||'';
  $('#del').hidden=!i; d.returnValue=''; d.showModal();
 }
@@ -137,6 +139,24 @@ $('#file').onchange=async e=>{
  }catch(err){alert('That file is not an inventory backup.');}
  e.target.value='';
 };
+const CONDITIONS=['Excellent','Good','Fair','Poor','Needs repair','Unknown'];
+for(const key of ['name','make','model','condition']){
+ const input=$('#edit form').elements[key], menu=el('div'), label=input.closest('label');
+ menu.className='menu'; menu.hidden=true; label.after(menu);
+ const show=typed=>{
+  const all=key==='condition'?CONDITIONS:[...new Set(items.map(x=>x[key]).filter(Boolean))].sort();
+  const list=all.filter(v=>!typed||v.toLowerCase().includes(input.value.toLowerCase()));
+  menu.replaceChildren(...list.map(v=>{const b=button(v,()=>{input.value=v; menu.hidden=true;}); b.type='button'; return b;}));
+  menu.hidden=!list.length;
+ };
+ input.autocomplete='off';
+ input.onclick=input.onfocus=()=>show(false);
+ input.oninput=()=>show(true);
+ const leave=e=>{if(e.relatedTarget!==input && !menu.contains(e.relatedTarget)) menu.hidden=true;};
+ input.onblur=leave; menu.addEventListener('focusout',leave);
+ menu.onmousedown=e=>e.preventDefault();
+ $('#edit').addEventListener('close',()=>menu.hidden=true);
+}
 $('#add').onclick=()=>openEdit(null);
 $('#q').oninput=$('#f').onchange=render;
 render();
