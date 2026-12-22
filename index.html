@@ -46,9 +46,9 @@ label input,label textarea,label select{display:block;width:100%}
 
 <dialog id="edit"><form method="dialog">
  <label>SMS ID<input name="sms"></label>
- <label>Instrument name<input name="name" required></label>
- <label>Make<input name="make"></label>
- <label>Model<input name="model"></label>
+ <label>Instrument name<input name="name" required list="names" autocomplete="off"><datalist id="names"></datalist></label>
+ <label>Make<input name="make" list="makes" autocomplete="off"><datalist id="makes"></datalist></label>
+ <label>Model<input name="model" list="models" autocomplete="off"><datalist id="models"></datalist></label>
  <label>Serial number<input name="serial"></label>
  <label>Condition<select name="condition"><option></option><option>Excellent</option><option>Good</option><option>Fair</option><option>Poor</option><option>Needs repair</option></select></label>
  <label>Notes<textarea name="notes" rows="3"></textarea></label>
@@ -93,6 +93,7 @@ function render(){
 }
 function openEdit(i){
  current=i; const d=$('#edit'), form=d.querySelector('form'); form.reset();
+ for(const k of ['name','make','model']) $('#'+k+'s').replaceChildren(...[...new Set(items.map(x=>x[k]).filter(Boolean))].sort().map(v=>new Option(v,v)));
  if(i) for(const e of form.elements) if(e.name) e.value=i[e.name]||'';
  $('#del').hidden=!i; d.returnValue=''; d.showModal();
 }
