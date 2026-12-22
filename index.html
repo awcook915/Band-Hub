@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Instrument Inventory</title>
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box;border-radius:0}
+body{margin:0;padding:24px;background:#fff;color:#161616;font:16px/1.5 "Iowan Old Style",Palatino,Georgia,serif}
+h1{margin:0 0 16px;font-size:30px}
+button,input,select,textarea{font:inherit;color:inherit;background:#fff;border:1px solid #555;padding:6px 10px}
+button{cursor:pointer}
+.main{background:#1d3557;border-color:#1d3557;color:#fff}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+#q{flex:1;min-width:180px}
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px;border-bottom:1px solid #ccc;vertical-align:top}
+th{border-bottom:2px solid #161616}
+dialog{border:2px solid #161616;width:min(460px,95vw)}
+label{display:block;margin-bottom:8px}
+label input,label textarea,label select{display:block;width:100%}
+#f{appearance:none;-webkit-appearance:none;padding-right:34px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23161616' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center}
+</style>
+</head>
+<body>
+<h1>Instrument Inventory</h1>
+<div class="bar">
+ <button class="main" id="add">Add instrument</button>
+ <input id="q" placeholder="Search name, ID, serial or student" aria-label="Search">
+ <select id="f" aria-label="Show"><option value="">All</option><option value="in">Available</option><option value="out">Checked out</option></select>
+ <button id="exp">Export backup</button>
+ <button id="csv">Export CSV</button>
+ <button id="imp">Import backup</button>
+ <input type="file" id="file" accept=".json" hidden>
+</div>
+<div class="wrap"><table>
+ <thead><tr><th>Instrument</th><th>SMS ID</th><th>Make and model</th><th>Serial number</th><th>Condition</th><th>Checked out to</th><th>Notes</th><th></th></tr></thead>
+ <tbody id="rows"></tbody>
+</table></div>
+<p id="empty"></p>
+
+<dialog id="edit"><form method="dialog">
+ <label>Instrument name<input name="name" required></label>
+ <label>SMS ID<input name="sms"></label>
+ <label>Make<input name="make"></label>
+ <label>Model<input name="model"></label>
+ <label>Serial number<input name="serial"></label>
+ <label>Condition<select name="condition"><option></option><option>Excellent</option><option>Good</option><option>Fair</option><option>Poor</option><option>Needs repair</option></select></label>
+ <label>Notes<textarea name="notes" rows="3"></textarea></label>
+ <button class="main" value="save">Save instrument</button>
+ <button value="cancel" formnovalidate>Cancel</button>
+ <button value="delete" formnovalidate id="del">Delete</button>
+</form></dialog>
+
+<dialog id="out"><form method="dialog">
+ <label>Student name<input name="student" required></label>
+ <label>Date checked out<input type="date" name="date" required></label>
+ <button class="main" value="save">Check out</button>
+ <button value="cancel" formnovalidate>Cancel</button>
+</form></dialog>
+
+<script>
+const KEY='instrumentInventory', $=s=>document.querySelector(s);
+let items=[], locked=false, current=null;
+try{const s=localStorage.getItem(KEY); if(s) items=JSON.parse(s);}
+catch(e){locked=true; alert('Saved data could not be read, so saving is off to protect it.');}
+function save(){
+ if(locked) return;
+ try{localStorage.setItem(KEY,JSON.stringify(items));}
+ catch(e){alert('Could not save. Export a backup now.');}
+}
+const today=()=>new Date().toLocaleDateString('en-CA');
+function el(tag,text){const e=document.createElement(tag); e.textContent=text||''; return e;}
+function button(text,fn){const b=el('button',text); b.onclick=fn; return b;}
+function render(){
+ const q=$('#q').value.toLowerCase(), f=$('#f').value;
+ const list=items.filter(i=>[i.name,i.sms,i.serial,i.student].join(' ').toLowerCase().includes(q)
+  && (!f || (f==='out')===!!i.student));
+ $('#rows').replaceChildren(...list.map(i=>{
+  const tr=el('tr');
+  [i.name,i.sms,[i.make,i.model].filter(Boolean).join(' '),i.serial,i.condition,
+   i.student?`${i.student} (since ${i.date})`:'Available',i.notes].forEach(v=>tr.append(el('td',v)));
+  const td=el('td');
+  td.append(button(i.student?'Check in':'Check out',()=>i.student?checkIn(i):openOut(i)),' ',button('Edit',()=>openEdit(i)));
+  tr.append(td); return tr;
+ }));
+ $('#empty').textContent=list.length?'':items.length?'No instruments match.':'No instruments yet. Choose "Add instrument" to start.';
+}
+function openEdit(i){
+ current=i; const d=$('#edit'), form=d.querySelector('form'); form.reset();
+ if(i) for(const e of form.elements) if(e.name) e.value=i[e.name]||'';
+ $('#del').hidden=!i; d.returnValue=''; d.showModal();
+}
+$('#edit').onclose=()=>{
+ const d=$('#edit'), v=d.returnValue;
+ if(v==='save'){
+  const data=Object.fromEntries(new FormData(d.querySelector('form')));
+  if(current) Object.assign(current,data); else items.push({id:Date.now(),history:[],...data});
+ } else if(v==='delete' && confirm('Delete this instrument and its history?')) items=items.filter(x=>x!==current);
+ else return;
+ save(); render();
+};
+function openOut(i){
+ current=i; const d=$('#out'), form=d.querySelector('form'); form.reset();
+ form.elements.date.value=today(); d.returnValue=''; d.showModal();
+}
+$('#out').onclose=()=>{
+ if($('#out').returnValue!=='save') return;
+ Object.assign(current,Object.fromEntries(new FormData($('#out form')))); save(); render();
+};
+function checkIn(i){
+ if(!confirm(`Check in ${i.name} from ${i.student}?`)) return;
+ (i.history||=[]).push({student:i.student,out:i.date,in:today()});
+ i.student=i.date=''; save(); render();
+}
+function download(name,text,type){
+ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; a.click();
+}
+$('#exp').onclick=()=>download(`instruments-${today()}.json`,JSON.stringify(items,null,1),'application/json');
+$('#csv').onclick=()=>{
+ const keys=['name','sms','make','model','serial','condition','notes','student','date'];
+ const cell=v=>{v=String(v||''); if(/^[=+\-@]/.test(v)) v="'"+v; return `"${v.replace(/"/g,'""')}"`;};
+ download(`instruments-${today()}.csv`,[keys.join(','),...items.map(i=>keys.map(k=>cell(i[k])).join(','))].join('\n'),'text/csv');
+};
+$('#imp').onclick=()=>$('#file').click();
+$('#file').onchange=async e=>{
+ try{
+  const data=JSON.parse(await e.target.files[0].text());
+  if(!Array.isArray(data) || !data.every(x=>x && typeof x.name==='string')) throw 0;
+  if(confirm('Replace everything in the app with this backup?')){items=data; locked=false; save(); render();}
+ }catch(err){alert('That file is not an inventory backup.');}
+ e.target.value='';
+};
+$('#add').onclick=()=>openEdit(null);
+$('#q').oninput=$('#f').onchange=render;
+render();
+if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
