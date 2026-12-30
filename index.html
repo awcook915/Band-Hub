@@ -24,7 +24,7 @@ th{border-bottom:2px solid #161616}
 dialog{border:2px solid #161616;width:min(460px,95vw)}
 label{display:block;margin-bottom:8px}
 label input,label textarea,label select{display:block;width:100%}
-#f{appearance:none;-webkit-appearance:none;padding-right:34px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23161616' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center}
+.bar select{appearance:none;-webkit-appearance:none;padding-right:34px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23161616' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center}
 .menu{margin:-8px 0 8px;border:1px solid #555;border-top:0;max-height:180px;overflow-y:auto}
 .menu button{display:block;width:100%;text-align:left;border:0;padding:6px 10px}
 .menu button:hover,.menu button:focus{background:#1d3557;color:#fff}
@@ -32,10 +32,15 @@ label input,label textarea,label select{display:block;width:100%}
 </head>
 <body>
 <h1>Instrument Inventory</h1>
+<p id="count"></p>
 <div class="bar">
  <button class="main" id="add">Add instrument</button>
  <input id="q" placeholder="Search name, ID, serial or student" aria-label="Search">
- <select id="f" aria-label="Show"><option value="">All</option><option value="in">Available</option><option value="out">Checked out</option></select>
+ <select id="fn" aria-label="Instrument"></select>
+ <select id="fm" aria-label="Make"></select>
+ <select id="fc" aria-label="Condition"></select>
+ <select id="f" aria-label="Status"><option value="">All statuses</option><option value="in">Available</option><option value="out">Checked out</option></select>
+ <select id="sort" aria-label="Sort by"><option value="">Sort: date added</option><option value="name">Sort: instrument</option><option value="make">Sort: make</option><option value="condition">Sort: condition</option><option value="status">Sort: status</option></select>
  <button id="exp">Export backup</button>
  <button id="csv">Export CSV</button>
  <button id="imp">Import backup</button>
@@ -84,8 +89,18 @@ function el(tag,text){const e=document.createElement(tag); e.textContent=text||'
 function button(text,fn){const b=el('button',text); b.onclick=fn; return b;}
 function render(){
  const q=$('#q').value.toLowerCase(), f=$('#f').value;
- const list=items.filter(i=>[i.name,i.sms,i.serial,i.student].join(' ').toLowerCase().includes(q)
+ for(const [id,k,label] of [['#fn','name','All instruments'],['#fm','make','All makes'],['#fc','condition','All conditions']]){
+  const sel=$(id), old=sel.value;
+  const vals=[...new Set(items.map(i=>i[k]).filter(Boolean))].sort();
+  sel.replaceChildren(new Option(label,''),...vals.map(v=>new Option(v,v)));
+  sel.value=vals.includes(old)?old:'';
+ }
+ const fn=$('#fn').value, fm=$('#fm').value, fc=$('#fc').value;
+ const list=items.filter(i=>(!fn||i.name===fn) && (!fm||i.make===fm) && (!fc||i.condition===fc) && [i.name,i.sms,i.serial,i.student].join(' ').toLowerCase().includes(q)
   && (!f || (f==='out')===!!i.student));
+ const by=$('#sort').value, rank=['Excellent','Good','Fair','Poor','Needs repair','Unknown'];
+ const key=i=>by==='condition'?(rank.indexOf(i.condition)+1||99):by==='status'?(i.student?1:0):(i[by]||'\uffff');
+ if(by) list.sort((a,b)=>{const x=key(a),y=key(b); return typeof x==='number'?x-y:x.localeCompare(y,undefined,{numeric:true});});
  $('#rows').replaceChildren(...list.map(i=>{
   const tr=el('tr');
   [i.sms,i.name,[i.make,i.model].filter(Boolean).join(' '),i.serial,i.condition,
@@ -94,6 +109,8 @@ function render(){
   td.append(button(i.student?'Check in':'Check out',()=>i.student?checkIn(i):openOut(i)),' ',button('Edit',()=>openEdit(i)));
   tr.append(td); return tr;
  }));
+ const out=items.filter(i=>i.student).length;
+ $('#count').textContent=`Total instruments: ${items.length} (${items.length-out} available, ${out} checked out)`;
  $('#empty').textContent=list.length?'':items.length?'No instruments match.':'No instruments yet. Choose "Add instrument" to start.';
 }
 function openEdit(i){
@@ -160,7 +177,7 @@ for(const key of ['name','make','model','condition']){
  $('#edit').addEventListener('close',()=>menu.hidden=true);
 }
 $('#add').onclick=$('#add2').onclick=()=>openEdit(null);
-$('#q').oninput=$('#f').onchange=render;
+$('#q').oninput=$('#f').onchange=$('#sort').onchange=$('#fn').onchange=$('#fm').onchange=$('#fc').onchange=render;
 render();
 if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js');
 </script>
