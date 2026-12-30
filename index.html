@@ -28,6 +28,12 @@ label input,label textarea,label select{display:block;width:100%}
 .menu{margin:-8px 0 8px;border:1px solid #555;border-top:0;max-height:180px;overflow-y:auto}
 .menu button{display:block;width:100%;text-align:left;border:0;padding:6px 10px}
 .menu button:hover,.menu button:focus{background:#1d3557;color:#fff}
+.multi{position:relative}
+.multi summary{cursor:pointer;border:1px solid #555;padding:6px 12px}
+.multi div{position:absolute;z-index:2;top:100%;left:0;min-width:100%;max-height:240px;overflow-y:auto;background:#fff;border:1px solid #555;white-space:nowrap}
+.multi label{display:block;margin:0;padding:6px 12px;cursor:pointer}
+.multi label input{display:inline;width:auto}
+.multi label:hover{background:#eef1f6}
 </style>
 </head>
 <body>
@@ -36,10 +42,10 @@ label input,label textarea,label select{display:block;width:100%}
 <div class="bar">
  <button class="main" id="add">Add instrument</button>
  <input id="q" placeholder="Search name, ID, serial or student" aria-label="Search">
- <select id="fn" aria-label="Instrument"></select>
- <select id="fm" aria-label="Make"></select>
- <select id="fc" aria-label="Condition"></select>
- <select id="f" aria-label="Status"><option value="">All statuses</option><option value="in">Available</option><option value="out">Checked out</option></select>
+ <details class="multi" id="fn"><summary></summary><div></div></details>
+ <details class="multi" id="fm"><summary></summary><div></div></details>
+ <details class="multi" id="fc"><summary></summary><div></div></details>
+ <details class="multi" id="f"><summary></summary><div></div></details>
  <select id="sort" aria-label="Sort by"><option value="">Sort: date added</option><option value="name">Sort: instrument</option><option value="make">Sort: make</option><option value="condition">Sort: condition</option><option value="status">Sort: status</option></select>
  <button id="exp">Export backup</button>
  <button id="csv">Export CSV</button>
@@ -87,17 +93,22 @@ function save(){
 const today=()=>new Date().toLocaleDateString('en-CA');
 function el(tag,text){const e=document.createElement(tag); e.textContent=text||''; return e;}
 function button(text,fn){const b=el('button',text); b.onclick=fn; return b;}
+const FILTERS=[['fn','name','Instrument','instruments'],['fm','make','Make','makes'],['fc','condition','Condition','conditions'],['f','status','Status','statuses']]
+ .map(([id,key,label,all])=>({id,key,label,all,picked:new Set()}));
 function render(){
- const q=$('#q').value.toLowerCase(), f=$('#f').value;
- for(const [id,k,label] of [['#fn','name','All instruments'],['#fm','make','All makes'],['#fc','condition','All conditions']]){
-  const sel=$(id), old=sel.value;
-  const vals=[...new Set(items.map(i=>i[k]).filter(Boolean))].sort();
-  sel.replaceChildren(new Option(label,''),...vals.map(v=>new Option(v,v)));
-  sel.value=vals.includes(old)?old:'';
+ const q=$('#q').value.toLowerCase();
+ for(const d of FILTERS){
+  const vals=d.id==='f'?['Available','Checked out']:[...new Set(items.map(i=>i[d.key]).filter(Boolean))].sort();
+  for(const v of d.picked) if(!vals.includes(v)) d.picked.delete(v);
+  const box=$('#'+d.id+' div');
+  box.replaceChildren(...vals.map(v=>{
+   const l=el('label'), c=document.createElement('input'); c.type='checkbox'; c.checked=d.picked.has(v);
+   c.onchange=()=>{c.checked?d.picked.add(v):d.picked.delete(v); render(); [...box.querySelectorAll('input')][vals.indexOf(v)].focus();};
+   l.append(c,' '+v); return l;
+  }));
+  $('#'+d.id+' summary').textContent=d.picked.size?`${d.label} (${d.picked.size})`:'All '+d.all;
  }
- const fn=$('#fn').value, fm=$('#fm').value, fc=$('#fc').value;
- const list=items.filter(i=>(!fn||i.name===fn) && (!fm||i.make===fm) && (!fc||i.condition===fc) && [i.name,i.sms,i.serial,i.student].join(' ').toLowerCase().includes(q)
-  && (!f || (f==='out')===!!i.student));
+ const list=items.filter(i=>FILTERS.every(d=>!d.picked.size||d.picked.has(d.id==='f'?(i.student?'Checked out':'Available'):i[d.key])) && [i.name,i.sms,i.serial,i.student].join(' ').toLowerCase().includes(q));
  const by=$('#sort').value, rank=['Excellent','Good','Fair','Poor','Needs repair','Unknown'];
  const key=i=>by==='condition'?(rank.indexOf(i.condition)+1||99):by==='status'?(i.student?1:0):(i[by]||'\uffff');
  if(by) list.sort((a,b)=>{const x=key(a),y=key(b); return typeof x==='number'?x-y:x.localeCompare(y,undefined,{numeric:true});});
@@ -177,7 +188,8 @@ for(const key of ['name','make','model','condition']){
  $('#edit').addEventListener('close',()=>menu.hidden=true);
 }
 $('#add').onclick=$('#add2').onclick=()=>openEdit(null);
-$('#q').oninput=$('#f').onchange=$('#sort').onchange=$('#fn').onchange=$('#fm').onchange=$('#fc').onchange=render;
+$('#q').oninput=$('#sort').onchange=render;
+document.addEventListener('click',e=>{for(const d of document.querySelectorAll('.multi')) if(!e.composedPath().includes(d)) d.open=false;});
 render();
 if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js');
 </script>
