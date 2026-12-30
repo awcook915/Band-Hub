@@ -53,7 +53,7 @@ label input,label textarea,label select{display:block;width:100%}
  <input type="file" id="file" accept=".json" hidden>
 </div>
 <div class="wrap"><table>
- <thead><tr><th>SMS ID</th><th>Instrument</th><th>Make and model</th><th>Serial number</th><th>Condition</th><th>Checked out to</th><th>Notes</th><th></th></tr></thead>
+ <thead><tr><th>SMS ID</th><th>Instrument</th><th>Make and model</th><th>Serial number</th><th>Condition</th><th>Checked out to</th><th>Last inspected</th><th>Notes</th><th></th></tr></thead>
  <tbody id="rows"></tbody>
 </table></div>
 <p id="empty"></p>
@@ -66,11 +66,14 @@ label input,label textarea,label select{display:block;width:100%}
  <label>Model<input name="model" autocomplete="off"></label>
  <label>Serial number<input name="serial"></label>
  <label>Condition<input name="condition" readonly placeholder="Choose one"></label>
+ <label>Last inspected<input type="date" name="inspected"></label>
  <label>Notes<textarea name="notes" rows="3"></textarea></label>
  <button class="main" value="save">Save instrument</button>
  <button value="cancel" formnovalidate>Cancel</button>
  <button value="delete" formnovalidate id="del">Delete</button>
 </form></dialog>
+
+<dialog id="note"><h2 id="notetitle" style="margin-top:0;font-size:20px"></h2><p id="notetext" style="white-space:pre-wrap;overflow-wrap:anywhere"></p><form method="dialog"><button class="main">Close</button></form></dialog>
 
 <dialog id="out"><form method="dialog">
  <label>Student name<input name="student" required></label>
@@ -115,7 +118,10 @@ function render(){
  $('#rows').replaceChildren(...list.map(i=>{
   const tr=el('tr');
   [i.sms,i.name,[i.make,i.model].filter(Boolean).join(' '),i.serial,i.condition,
-   i.student?`${i.student} (since ${i.date})${i.loaner?', Loaner':''}`:'Available',i.notes].forEach(v=>tr.append(el('td',v)));
+   i.student?`${i.student} (since ${i.date})${i.loaner?', Loaner':''}`:'Available',i.inspected].forEach(v=>tr.append(el('td',v)));
+  const note=el('td');
+  if(i.notes) note.append(button('View notes',()=>{$('#notetitle').textContent=[i.sms,i.name].filter(Boolean).join(' · '); $('#notetext').textContent=i.notes; $('#note').showModal();}));
+  tr.append(note);
   const td=el('td');
   td.append(button(i.student?'Check in':'Check out',()=>i.student?checkIn(i):openOut(i)),' ',button('Edit',()=>openEdit(i)));
   tr.append(td); return tr;
@@ -156,7 +162,7 @@ function download(name,text,type){
 }
 $('#exp').onclick=()=>download(`instruments-${today()}.json`,JSON.stringify(items,null,1),'application/json');
 $('#csv').onclick=()=>{
- const keys=['name','sms','make','model','serial','condition','notes','student','date','loaner'];
+ const keys=['name','sms','make','model','serial','condition','inspected','notes','student','date','loaner'];
  const cell=v=>{v=String(v||''); if(/^[=+\-@]/.test(v)) v="'"+v; return `"${v.replace(/"/g,'""')}"`;};
  download(`instruments-${today()}.csv`,[keys.join(','),...items.map(i=>keys.map(k=>cell(i[k])).join(','))].join('\n'),'text/csv');
 };
